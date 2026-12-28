@@ -1,6 +1,5 @@
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_database/firebase_database.dart';
 import '../firebase_options.dart';
 
 class DataService {
@@ -13,12 +12,13 @@ class DataService {
       app: Firebase.app(),
       databaseURL: DefaultFirebaseOptions.currentPlatform.databaseURL,
     );
-    // P12: setiap akun kelompok membaca/menulis node miliknya sendiri: /iot/<uid>
-    final uid = FirebaseAuth.instance.currentUser!.uid;
-    return DataService._(db.ref('iot/$uid'));
+    return DataService._(db.ref('iot/t2-chv'));
   }
 
   Stream<DatabaseEvent> get iotStream => _iotRef.onValue;
 
-  Future<void> setLed(bool on) => _iotRef.child('led').set(on ? 'ON' : 'OFF');
+  /// true = HOLD-OPEN (tutup dibuka paksa dari jauh)
+  /// false = AUTO (kembali ke mode sensor otomatis)
+  Future<void> setKontrolBuka(bool buka) =>
+      _iotRef.child('kontrol/buka').set(buka);
 }

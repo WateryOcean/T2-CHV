@@ -1,7 +1,7 @@
-import 'package:firebase_database/firebase_database.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_database/firebase_database.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../services/data_service.dart';
 
@@ -14,7 +14,8 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   late final DataService _dataService;
-  bool _updatingLed = false;
+  bool _updatingControl = false;
+  bool _penuhNotifShown = false;
 
   @override
   void initState() {
@@ -26,7 +27,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('IoT Dashboard'),
+        title: const Text('T2-CHV Smartbin'),
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
@@ -41,7 +42,7 @@ class _HomePageState extends State<HomePage> {
         child: StreamBuilder<DatabaseEvent>(
           stream: _dataService.iotStream,
           builder: (context, snapshot) {
-            final data = _mapToSensorData(snapshot.data?.snapshot.value);
+            final data = _mapToBinData(snapshot.data?.snapshot.value);
             final isLoading =
                 snapshot.connectionState == ConnectionState.waiting;
 
@@ -58,12 +59,22 @@ class _HomePageState extends State<HomePage> {
               );
             }
 
+            // Notifikasi otomatis di aplikasi saat status berubah menjadi PENUH
+            _checkFullNotification(data.status);
+
+            final bool isError =
+                data.keterisian == -1 || data.status == 'SENSOR ERROR';
+            final bool isFull = data.status == 'PENUH';
+
             return CustomScrollView(
               slivers: [
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-                    child: _Header(isOnline: snapshot.hasData),
+                    child: _Header(
+                      kodeTim: data.kodeTim,
+                      isOnline: snapshot.hasData,
+                    ),
                   ),
                 ),
                 SliverPadding(
@@ -71,27 +82,46 @@ class _HomePageState extends State<HomePage> {
                   sliver: SliverToBoxAdapter(
                     child: Column(
                       children: [
+                        if (isFull) ...[
+                          _AlertBanner(
+                            title: 'PERINGATAN: Tempat Sampah PENUH!',
+                            subtitle:
+                                'Keterisian sudah mencapai ≥ 80%. Segera kosongkan bak sampah.',
+                          ),
+                          const SizedBox(height: 16),
+                        ] else if (isError) ...[
+                          _AlertBanner(
+                            title: 'SENSOR ERROR',
+                            subtitle:
+                                'Sensor ultrasonik tidak terbaca. Periksa kabel atau posisi sensor.',
+                            isError: true,
+                          ),
+                          const SizedBox(height: 16),
+                        ],
                         _StatusCard(
                           isLoading: isLoading,
-                          temperature: data.temperature,
-                          humidity: data.humidity,
-                          ldr: data.ldr,
+                          keterisian: data.keterisian,
+                          status: data.status,
+                          mode: data.mode,
+                          jumlahBuka: data.jumlahBuka,
                         ),
                         const SizedBox(height: 20),
                         Row(
                           children: [
                             Expanded(
                               child: _SensorCard(
-                                label: 'Temperature',
-                                value: data.temperature != null
-                                    ? '${data.temperature?.toStringAsFixed(1)} °C'
-                                    : '—',
-                                unit: 'Celsius',
-                                icon: Icons.thermostat_outlined,
+                                label: 'Keterisian',
+                                value: isError
+                                    ? 'ERR'
+                                    : (data.keterisian != null
+                                        ? '${data.keterisian}%'
+                                        : '—'),
+                                unit: 'Kapasitas',
+                                icon: Icons.delete_outline,
                                 gradient: const LinearGradient(
                                   colors: [
-                                    Color(0xFFFF6B6B),
-                                    Color(0xFFFF8E53),
+                                    Color(0xFFB91C1C),
+                                    Color(0xFFEF4444),
                                   ],
                                 ),
                                 isLoading: isLoading,
@@ -100,16 +130,16 @@ class _HomePageState extends State<HomePage> {
                             const SizedBox(width: 16),
                             Expanded(
                               child: _SensorCard(
-                                label: 'Humidity',
-                                value: data.humidity != null
-                                    ? '${data.humidity?.toStringAsFixed(0)}%'
+                                label: 'Jumlah Buka',
+                                value: data.jumlahBuka != null
+                                    ? data.jumlahBuka.toString()
                                     : '—',
-                                unit: 'Relative',
-                                icon: Icons.water_drop_outlined,
+                                unit: 'Kali',
+                                icon: Icons.touch_app_outlined,
                                 gradient: const LinearGradient(
                                   colors: [
-                                    Color(0xFF4ECDC4),
-                                    Color(0xFF44A08D),
+                                    Color(0xFF1D4ED8),
+                                    Color(0xFF3B82F6),
                                   ],
                                 ),
                                 isLoading: isLoading,
@@ -119,21 +149,22 @@ class _HomePageState extends State<HomePage> {
                         ),
                         const SizedBox(height: 16),
                         _SensorCard(
-                          label: 'Light Intensity',
-                          value: data.ldr != null ? data.ldr.toString() : '—',
-                          unit: 'LDR Value',
-                          icon: Icons.wb_sunny_outlined,
+                          label: 'Status Bak',
+                          value: data.status,
+                          unit: 'Mode saat ini: ${data.mode} • Update: ${data.formattedTime}',
+                          icon: Icons.info_outline,
                           gradient: const LinearGradient(
-                            colors: [Color(0xFFFEAC5E), Color(0xFFF093FB)],
+                            colors: [Color(0xFFB91C1C), Color(0xFF1D4ED8)],
                           ),
                           isLoading: isLoading,
                           wide: true,
                         ),
                         const SizedBox(height: 20),
-                        _LedControl(
-                          isOn: data.ledOn,
-                          onChanged: (value) => _updateLed(value, context),
-                          isLoading: isLoading || _updatingLed,
+                        _BinControl(
+                          isHoldOpen: data.kontrolBuka,
+                          mode: data.mode,
+                          onChanged: (value) => _updateKontrolBuka(value),
+                          isLoading: isLoading || _updatingControl,
                         ),
                         const SizedBox(height: 24),
                       ],
@@ -148,6 +179,29 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _checkFullNotification(String status) {
+    if (status == 'PENUH' && !_penuhNotifShown) {
+      _penuhNotifShown = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              '[T2-CHV] Tempat sampah PENUH! Segera kosongkan bak.',
+            ),
+            backgroundColor: const Color(0xFFB91C1C),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        );
+      });
+    } else if (status != 'PENUH') {
+      _penuhNotifShown = false;
+    }
+  }
+
   Future<void> _signOut() async {
     try {
       await FirebaseAuth.instance.signOut();
@@ -159,41 +213,40 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _updateLed(bool isOn, BuildContext context) async {
+  Future<void> _updateKontrolBuka(bool buka) async {
     try {
-      setState(() => _updatingLed = true);
-      await _dataService.setLed(isOn);
+      setState(() => _updatingControl = true);
+      await _dataService.setKontrolBuka(buka);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to update LED: $e'),
+          content: Text('Gagal mengirim perintah: $e'),
           behavior: SnackBarBehavior.floating,
           backgroundColor: const Color(0xFFEF4444),
         ),
       );
     } finally {
-      if (mounted) setState(() => _updatingLed = false);
+      if (mounted) setState(() => _updatingControl = false);
     }
   }
 
-  SensorData _mapToSensorData(dynamic value) {
+  SmartBinData _mapToBinData(dynamic value) {
     if (value is Map) {
-      return SensorData(
-        temperature: _asDouble(value['suhu']),
-        humidity: _asDouble(value['kelembaban']),
-        ldr: _asInt(value['ldr']),
-        ledOn: (value['led']?.toString().toUpperCase() == 'ON'),
+      final kontrol = value['kontrol'];
+      final bool buka =
+          (kontrol is Map && kontrol['buka'] == true);
+      return SmartBinData(
+        kodeTim: value['kode_tim']?.toString() ?? 'T2-CHV',
+        keterisian: _asInt(value['keterisian']),
+        status: value['status']?.toString().toUpperCase() ?? '—',
+        jumlahBuka: _asInt(value['jumlah_buka']),
+        mode: value['mode']?.toString().toUpperCase() ?? 'AUTO',
+        timestampMs: _asInt(value['timestamp']),
+        kontrolBuka: buka,
       );
     }
-    return const SensorData();
-  }
-
-  double? _asDouble(dynamic raw) {
-    if (raw == null) return null;
-    if (raw is num) return raw.toDouble();
-    if (raw is String) return double.tryParse(raw);
-    return null;
+    return const SmartBinData();
   }
 
   int? _asInt(dynamic raw) {
@@ -205,96 +258,162 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-class SensorData {
-  const SensorData({
-    this.temperature,
-    this.humidity,
-    this.ldr,
-    this.ledOn = false,
+class SmartBinData {
+  const SmartBinData({
+    this.kodeTim = 'T2-CHV',
+    this.keterisian,
+    this.status = '—',
+    this.jumlahBuka,
+    this.mode = 'AUTO',
+    this.timestampMs,
+    this.kontrolBuka = false,
   });
-  final double? temperature;
-  final double? humidity;
-  final int? ldr;
-  final bool ledOn;
+
+  final String kodeTim;
+  final int? keterisian;
+  final String status;
+  final int? jumlahBuka;
+  final String mode;
+  final int? timestampMs;
+  final bool kontrolBuka;
+
+  String get formattedTime {
+    if (timestampMs == null || timestampMs! <= 0) return '—';
+    final dt = DateTime.fromMillisecondsSinceEpoch(timestampMs!);
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    final ss = dt.second.toString().padLeft(2, '0');
+    return '$hh:$mm:$ss';
+  }
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.isOnline});
+  const _Header({required this.kodeTim, required this.isOnline});
 
+  final String kodeTim;
   final bool isOnline;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'IoT Dashboard',
-                  style: GoogleFonts.outfit(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFF0F172A),
-                    letterSpacing: -0.5,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Real-time monitoring',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Colors.grey[600],
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-              ],
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: isOnline
-                    ? const Color(0xFF10B981).withValues(alpha: 0.1)
-                    : Colors.grey.shade200,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: isOnline
-                      ? const Color(0xFF10B981).withValues(alpha: 0.3)
-                      : Colors.grey.shade300,
-                  width: 1,
-                ),
+            Text(
+              '$kodeTim Smartbin',
+              style: GoogleFonts.outfit(
+                fontSize: 32,
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFF0F172A),
+                letterSpacing: -0.5,
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: isOnline ? const Color(0xFF10B981) : Colors.grey,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    isOnline ? 'Online' : 'Offline',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: isOnline
-                          ? const Color(0xFF10B981)
-                          : Colors.grey[700],
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Monitoring tempat sampah otomatis',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Colors.grey[600],
+                fontWeight: FontWeight.w400,
               ),
             ),
           ],
         ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: isOnline
+                ? const Color(0xFF10B981).withValues(alpha: 0.1)
+                : Colors.grey.shade200,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isOnline
+                  ? const Color(0xFF10B981).withValues(alpha: 0.3)
+                  : Colors.grey.shade300,
+              width: 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: isOnline ? const Color(0xFF10B981) : Colors.grey,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                isOnline ? 'Online' : 'Offline',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: isOnline ? const Color(0xFF10B981) : Colors.grey[700],
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
+    );
+  }
+}
+
+class _AlertBanner extends StatelessWidget {
+  const _AlertBanner({
+    required this.title,
+    required this.subtitle,
+    this.isError = false,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool isError;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isError ? const Color(0xFF1D4ED8) : const Color(0xFFB91C1C);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isError ? Icons.sensors_off : Icons.warning_amber_rounded,
+            color: color,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: GoogleFonts.outfit(
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                    fontSize: 14,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: const Color(0xFF1F2937),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -302,30 +421,36 @@ class _Header extends StatelessWidget {
 class _StatusCard extends StatelessWidget {
   const _StatusCard({
     required this.isLoading,
-    required this.temperature,
-    required this.humidity,
-    required this.ldr,
+    required this.keterisian,
+    required this.status,
+    required this.mode,
+    required this.jumlahBuka,
   });
 
   final bool isLoading;
-  final double? temperature;
-  final double? humidity;
-  final int? ldr;
+  final int? keterisian;
+  final String status;
+  final String mode;
+  final int? jumlahBuka;
 
   @override
   Widget build(BuildContext context) {
+    final bool isError = keterisian == -1 || status == 'SENSOR ERROR';
+    final double progress =
+        (!isError && keterisian != null) ? (keterisian!.clamp(0, 100) / 100) : 0;
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF6366F1), Color(0xFF8B5CF6)],
+          colors: [Color(0xFFB91C1C), Color(0xFF1D4ED8)],
         ),
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF6366F1).withValues(alpha: 0.3),
+            color: const Color(0xFF1D4ED8).withValues(alpha: 0.28),
             blurRadius: 20,
             offset: const Offset(0, 10),
           ),
@@ -343,7 +468,7 @@ class _StatusCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
-                  Icons.dashboard_outlined,
+                  Icons.delete_outline,
                   color: Colors.white,
                   size: 24,
                 ),
@@ -354,7 +479,7 @@ class _StatusCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'System Status',
+                      'Status Tempat Sampah',
                       style: GoogleFonts.outfit(
                         fontSize: 18,
                         fontWeight: FontWeight.w600,
@@ -362,9 +487,9 @@ class _StatusCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'All sensors active',
+                      'Mode: $mode',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.8),
+                        color: Colors.white.withValues(alpha: 0.85),
                       ),
                     ),
                   ],
@@ -372,34 +497,44 @@ class _StatusCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: isLoading ? null : progress,
+              minHeight: 8,
+              backgroundColor: Colors.white.withValues(alpha: 0.25),
+              valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+            ),
+          ),
+          const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
                 child: _miniStat(
                   context,
-                  label: 'Temp',
-                  value: isLoading || temperature == null
+                  label: 'Keterisian',
+                  value: isLoading || keterisian == null
                       ? '—'
-                      : '${temperature!.toStringAsFixed(1)} °C',
+                      : (isError ? 'ERR' : '$keterisian%'),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _miniStat(
                   context,
-                  label: 'Humidity',
-                  value: isLoading || humidity == null
-                      ? '—'
-                      : '${humidity!.toStringAsFixed(0)}%',
+                  label: 'Status',
+                  value: isLoading ? '—' : status,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _miniStat(
                   context,
-                  label: 'Light',
-                  value: isLoading || ldr == null ? '—' : ldr.toString(),
+                  label: 'Buka',
+                  value: isLoading || jumlahBuka == null
+                      ? '—'
+                      : '${jumlahBuka}x',
                 ),
               ),
             ],
@@ -420,7 +555,7 @@ class _StatusCard extends StatelessWidget {
         Text(
           label,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Colors.white.withValues(alpha: 0.7),
+            color: Colors.white.withValues(alpha: 0.75),
             fontSize: 11,
             fontWeight: FontWeight.w500,
           ),
@@ -428,8 +563,9 @@ class _StatusCard extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           value,
+          overflow: TextOverflow.ellipsis,
           style: GoogleFonts.outfit(
-            fontSize: 16,
+            fontSize: 15,
             fontWeight: FontWeight.w700,
             color: Colors.white,
           ),
@@ -516,7 +652,7 @@ class _SensorCard extends StatelessWidget {
                 displayValue,
                 key: ValueKey(displayValue),
                 style: GoogleFonts.outfit(
-                  fontSize: wide ? 28 : 26,
+                  fontSize: wide ? 26 : 26,
                   fontWeight: FontWeight.w700,
                   color: const Color(0xFF0F172A),
                 ),
@@ -539,14 +675,16 @@ class _SensorCard extends StatelessWidget {
   }
 }
 
-class _LedControl extends StatelessWidget {
-  const _LedControl({
-    required this.isOn,
+class _BinControl extends StatelessWidget {
+  const _BinControl({
+    required this.isHoldOpen,
+    required this.mode,
     required this.onChanged,
     required this.isLoading,
   });
 
-  final bool isOn;
+  final bool isHoldOpen;
+  final String mode;
   final bool isLoading;
   final ValueChanged<bool> onChanged;
 
@@ -560,12 +698,17 @@ class _LedControl extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: isOn ? const Color(0xFFFEF3C7) : Colors.grey.shade100,
+                gradient: isHoldOpen
+                    ? const LinearGradient(
+                        colors: [Color(0xFFB91C1C), Color(0xFF1D4ED8)],
+                      )
+                    : null,
+                color: isHoldOpen ? null : Colors.grey.shade100,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
-                Icons.lightbulb_outlined,
-                color: isOn ? const Color(0xFFF59E0B) : Colors.grey[400],
+                isHoldOpen ? Icons.lock_open : Icons.auto_mode,
+                color: isHoldOpen ? Colors.white : Colors.grey[500],
                 size: 24,
               ),
             ),
@@ -575,7 +718,7 @@ class _LedControl extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'LED Control',
+                    'Kontrol Tutup (BUKA / AUTO)',
                     style: GoogleFonts.outfit(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
@@ -584,7 +727,9 @@ class _LedControl extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    isOn ? 'Currently ON' : 'Currently OFF',
+                    isHoldOpen
+                        ? 'HOLD-OPEN (Tutup terbuka manual)'
+                        : 'AUTO (Buka otomatis ≤ 15 cm) • Mode: $mode',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Colors.grey[600],
                       fontSize: 12,
@@ -596,10 +741,11 @@ class _LedControl extends StatelessWidget {
             Transform.scale(
               scale: 0.9,
               child: Switch(
-                value: isOn,
+                value: isHoldOpen,
                 onChanged: isLoading ? null : onChanged,
-                activeThumbColor: const Color(0xFF6366F1),
-                activeTrackColor: const Color(0xFF6366F1).withValues(alpha: 0.5),
+                activeThumbColor: const Color(0xFF1D4ED8),
+                activeTrackColor:
+                    const Color(0xFFB91C1C).withValues(alpha: 0.45),
               ),
             ),
           ],

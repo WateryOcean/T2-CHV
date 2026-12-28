@@ -22,7 +22,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final baseTheme = ThemeData(
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF6366F1),
+        seedColor: const Color(0xFF1D4ED8),
         brightness: Brightness.light,
       ),
       useMaterial3: true,
@@ -30,7 +30,7 @@ class MyApp extends StatelessWidget {
 
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'IoT Dashboard',
+      title: 'T2-CHV Smartbin',
       theme: baseTheme.copyWith(
         scaffoldBackgroundColor: const Color(0xFFF8FAFC),
         cardTheme: CardThemeData(

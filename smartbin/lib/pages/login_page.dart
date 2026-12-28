@@ -96,7 +96,8 @@ class _LoginPageState extends State<LoginPage>
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF667EEA), Color(0xFF764BA2)],
+            colors: [Color(0xFFB91C1C),
+              Color(0xFF1D4ED8)],
           ),
         ),
         child: SafeArea(
