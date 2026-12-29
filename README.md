@@ -1,206 +1,117 @@
-# Chaviten (`T2-CHV`) — Smart Bin IoT
+# T2-CHV Smartbin (Chaviten)
 
-Sistem **Tempat Sampah Otomatis** berbasis **ESP32**, **Firebase Authentication**, **Firebase Realtime Database**, dan **Flutter Web Dashboard**. Sistem memantau data dari perangkat IoT secara real-time, mengirim status dan data sensor ke Firebase, serta menampilkan informasi pada dashboard.
+Sistem tempat sampah otomatis berbasis **ESP32** dengan pemantauan keterisian secara *real-time*, kontrol jarak jauh (`AUTO` / `HOLD-OPEN`), dan notifikasi melalui **Firebase Realtime Database** serta **Aplikasi Web Flutter**.
 
-## 1. Tim Pengembang — Chaviten (`T2-CHV`)
+> **Identitas Tim:** Chaviten (`T2-CHV`)  
+> **Board:** ESP32 DevKit  
+> **Cloud & UI:** Firebase (Authentication & Realtime Database) + Flutter Web
 
-| No | Nama | Peran Utama |
-| 1 | **Willsen** *(Ketua)* | Integrasi Firebase, aplikasi Flutter, pengujian, dan submitter Teams |
-| 2 | **Aury** | Lead hardware, maket fisik, dan kalibrasi sensor |
-| 3 | **Bintang** | Firmware utama, flowchart, dan pengujian |
-| 4 | **Chatrine** | Dokumentasi laporan, diagram arsitektur, dan analitik data |
-| 5 | **Valencia** | Dokumentasi laporan, diagram arsitektur, dan administrasi lampiran |
-| 6 | **Nicolas** | Presentasi, format pesan/keamanan, dan video demo |
-| 7 | **Revaldo** | Presentasi, koreografi demo, dan video demo |
+---
 
-## 2. Arsitektur Sistem
-
-1. **Perangkat (Perception & Edge)** — ESP32 membaca sensor dan mengendalikan aktuator/indikator secara lokal.
-2. **Jaringan (Network)** — ESP32 terhubung ke Wi-Fi 2,4 GHz dan berkomunikasi menggunakan HTTPS/TLS melalui Firebase REST API atau Firebase ESP Client.
-3. **Cloud (Processing & Storage)** — Firebase Authentication mengelola akun tim dan Firebase Realtime Database menyimpan data perangkat.
-4. **Aplikasi (Application)** — Flutter Web Dashboard menampilkan data real-time, status perangkat, dan kontrol jarak jauh.
-
-## 3. Struktur Repositori
+## Struktur Folder
 
 ```text
-T2-CHV/
-├── README.md
-├── main.py                    # Firmware utama ESP32
-└── smartbin/                  # Sumber aplikasi Flutter
-    ├── lib/
-    ├── web/
-    ├── test/
-    └── pubspec.yaml
+smartbin/                      # Root repositori Git
+├── smartbin/                  # Aplikasi Web Flutter (dashboard & kontrol)
+├── UAS_Chaviten_Wokwi/        # Simulasi Wokwi (MicroPython)
+│   ├── diagram.json           # Skema rangkaian & wiring Wokwi
+│   ├── main.py                # Firmware MicroPython untuk simulasi
+│   └── wokwi-project.txt      # Metadata / referensi proyek Wokwi
+├── t2_chv_smartbin/           # (Akan ditambahkan) Firmware fisik Arduino IDE
+│   └── t2_chv_smartbin.ino    # Kode C/C++ ESP32 untuk alat fisik
+├── README.md                  # Dokumentasi proyek
+└── .gitignore                 # Mengabaikan file sementara / kredensial lokal
 ```
 
-> Nama berkas firmware dapat disesuaikan dengan lingkungan pengembangan. Jika menggunakan Arduino IDE/C++, letakkan kode sebagai `main.cpp`; jika menggunakan MicroPython/Thonny, gunakan `main.py`.
+*(Sesuaikan nama folder `t2_chv_smartbin/` dengan nama file `.ino` yang nanti kamu unggah.)*
 
-## 4. Komponen dan Fungsi
+---
 
-| Komponen | Fungsi |
-| --- | --- |
-| ESP32 DevKit | Mikrokontroler dan konektivitas Wi-Fi |
-| Sensor lingkungan/ultrasonik | Mengukur kondisi atau keterisian sesuai konfigurasi rakitan |
-| Servo atau aktuator | Membuka dan menutup tutup tempat sampah |
-| LED | Menunjukkan status perangkat atau bak |
-| Buzzer | Memberikan peringatan status penuh atau error |
-| Push button | Memicu mode buka manual |
-| LCD I2C 16x2 | Menampilkan identitas dan status lokal |
-| Flutter Web | Dashboard monitoring dan kontrol |
-| Firebase | Autentikasi, penyimpanan real-time, dan sinkronisasi |
+## Spesifikasi & Parameter Kendali
 
-Sesuaikan komponen dan pemetaan GPIO pada firmware dengan rakitan fisik final.
+- **Deteksi tangan (HC-SR04 #1):** Buka tutup saat jarak ≤ 15 cm; tutup kembali 4 detik setelah tangan tidak terdeteksi (*non-blocking*).
+- **Pengukuran isi bak (HC-SR04 #2):** Menggunakan *freeze rule* — keterisian hanya dihitung saat tutup tertutup rapat (0°) dengan jeda *settle* 500 ms.
+- **Ambang status (tanpa histeresis):**
+  - `< 50%` → `KOSONG` (LED Hijau)
+  - `50–79%` → `HAMPIR PENUH` (LED Kuning)
+  - `>= 80%` → `PENUH` (LED Merah + Buzzer 3× *non-blocking*)
+  - Gagal baca / *timeout* → `SENSOR ERROR` (`keterisian: -1`, LED Biru)
+- **Servo SG90:** `0°` = tertutup, `100°` = terbuka.
+- **Kontrol manual:** Push button lokal (mode `HOLD-OPEN`) dan tombol/switch jarak jauh via Firebase (`kontrol/buka`).
+- **Tampilan lokal:** LCD 16×2 I2C (menampilkan kode tim `T2-CHV`).
 
-## 5. Pemetaan dan Parameter Umum
+---
 
-- Gunakan **Wi-Fi 2,4 GHz**.
-- Jangan gunakan GPIO 6–11 pada ESP32 karena digunakan oleh memori flash internal.
-- Hindari GPIO 12 saat boot.
-- Pasang resistor pembagi tegangan pada sinyal ECHO sensor 5V agar ESP32 menerima tegangan aman sekitar 3,3V.
-- Berikan daya servo dari catu daya 5V terpisah; sambungkan semua GND sebagai common ground.
-- Servo menggunakan sudut tertutup dan terbuka sesuai kalibrasi rakitan.
-- Pemakaian sensor, pin, serta batas ambang status harus dicatat pada laporan sesuai perangkat final.
+## Pemetaan Pin ESP32
 
-## 6. Kontrak Data Realtime Database
+| Komponen | Pin ESP32 (GPIO) | Catatan |
+| --- | --- | --- |
+| HC-SR04 #1 (Tangan) `TRIG` / `ECHO` | `GPIO 5` / `GPIO 18` | `ECHO` lewat pembagi tegangan 1 kΩ + 2 kΩ |
+| HC-SR04 #2 (Isi Bak) `TRIG` / `ECHO` | `GPIO 19` / `GPIO 23` | `ECHO` lewat pembagi tegangan 1 kΩ + 2 kΩ |
+| Servo SG90 (`SIG`) | `GPIO 13` | Catu daya 5V terpisah + *common GND* |
+| LED RGB (`R` / `G` / `B`) | `GPIO 25` / `26` / `27` | Tambahkan resistor pembatas arus |
+| Buzzer | `GPIO 14` | Alarm 3× saat status berubah ke `PENUH` |
+| Push Button (`HOLD-OPEN`) | `GPIO 33` | `INPUT_PULLUP` dengan *debounce* 250 ms |
+| LCD 16×2 I2C (`SDA` / `SCL`) | `GPIO 21` / `GPIO 22` | Alamat default `0x27` (atau `0x3F`) |
 
-Gunakan path utama `/iot/t2-chv` dan pertahankan nama field yang konsisten:
+---
 
-| Field | Tipe | Arah | Nilai |
+## Kontrak Data Firebase Realtime Database
+
+Path dasar: **`/iot/t2-chv`** (*case-sensitive*)
+
+| Field | Tipe | Arah | Keterangan |
 | --- | --- | --- | --- |
-| `kode_tim` | string | ESP32 → Cloud | `T2-CHV` |
-| `keterisian` | number | ESP32 → Cloud | `0–100` atau `-1` untuk sensor error |
-| `status` | string | ESP32 → Cloud | `KOSONG`, `HAMPIR PENUH`, `PENUH`, atau `SENSOR ERROR` |
-| `jumlah_buka` | number | ESP32 → Cloud | `>= 0` |
-| `mode` | string | ESP32 → Cloud | `AUTO` atau `HOLD-OPEN` |
-| `timestamp` | number | ESP32 → Cloud | Epoch waktu dalam milidetik |
-| `kontrol/buka` | boolean | Cloud → ESP32 | `true` = HOLD-OPEN, `false` = AUTO |
+| `kode_tim` | `string` | ESP32 → Cloud | Nilai tetap `"T2-CHV"` |
+| `keterisian` | `number` | ESP32 → Cloud | `0–100` (%) atau `-1` (`SENSOR ERROR`) |
+| `status` | `string` | ESP32 → Cloud | `"KOSONG"`, `"HAMPIR PENUH"`, `"PENUH"`, `"SENSOR ERROR"` |
+| `jumlah_buka` | `number` | ESP32 → Cloud | Penghitung kumulatif pembukaan tutup |
+| `mode` | `string` | ESP32 → Cloud | `"AUTO"` atau `"HOLD-OPEN"` |
+| `timestamp` | `number` | ESP32 → Cloud | *Epoch* ms via server timestamp `{".sv": "timestamp"}` |
+| `kontrol/buka` | `boolean` | App ↔ Cloud ↔ ESP32 | `true` = `HOLD-OPEN`, `false` = `AUTO` |
 
-### Struktur Firebase
+---
 
-```text
-/iot/t2-chv/
-├── kode_tim
-├── keterisian
-├── status
-├── jumlah_buka
-├── mode
-├── timestamp
-└── kontrol/
-    └── buka
-```
+## Cara Menjalankan
 
-Contoh path lama atau prototipe dapat dilihat pada aplikasi; prototipe final disarankan mengikuti kontrak di atas agar dashboard dan firmware sinkron.
+### 1. Simulasi Wokwi (`UAS_Chaviten_Wokwi/`)
+1. Buka proyek di [Wokwi](https://wokwi.com/) menggunakan template **ESP32 MicroPython**.
+2. Salin isi `diagram.json` dan `main.py` ke proyek Wokwi.
+3. Ganti *placeholder* `API_KEY`, `EMAIL`, dan `PASSWORD_AUTH` di `main.py` dengan kredensial akun uji tim secara lokal.
+4. Jalankan simulasi dan pantau keluaran di Serial Monitor serta tab **Data** Firebase Console.
 
-## 7. Keamanan dan Kredensial
+### 2. Perangkat Fisik — Arduino IDE (`t2_chv_smartbin.ino`)
+1. Instal library berikut melalui **Library Manager** di Arduino IDE:
+   - `Firebase Arduino Client Library for ESP8266 and ESP32` (Mobizt)
+   - `ESP32Servo` (Kevin Harrington)
+   - `LiquidCrystal I2C` (Frank de Brabander)
+2. Buka berkas `t2_chv_smartbin.ino`, pilih board **ESP32 Dev Module** dan port COM yang sesuai.
+3. Isi *placeholder* `WIFI_SSID`, `WIFI_PASSWORD` (Wi-Fi 2,4 GHz), `API_KEY`, `USER_EMAIL`, dan `USER_PASSWORD` secara lokal sebelum *upload*.
+4. Buka Serial Monitor pada baud rate **115200** untuk memverifikasi koneksi Wi-Fi, autentikasi Firebase, dan pengiriman data.
 
-Repositori **tidak boleh** menyimpan:
+### 3. Aplikasi Web Flutter (`smartbin/`)
+1. Dari root repositori, masuk ke folder proyek Flutter lalu unduh dependensi:
+   ```bash
+   cd smartbin
+   flutter pub get
+   ```
+2. Pastikan konfigurasi Firebase (`lib/firebase_options.dart`) sudah mengarah ke proyek Firebase yang sama dengan ESP32 (dapat dibuat ulang dengan `flutterfire configure` atau diisi secara lokal menggunakan nilai dari **Firebase Console → Project settings**).
+3. Jalankan aplikasi di browser Chrome:
+   ```bash
+   flutter run -d chrome
+   ```
+4. *Login* menggunakan akun **Email/Password** tim yang terdaftar di Firebase Authentication (bukan *Anonymous*).
+5. Pastikan *dashboard* menampilkan identitas **`T2-CHV`**, persentase keterisian, status, jumlah buka, mode, waktu pembaruan (`Update:`), serta *switch* **`HOLD-OPEN` / `AUTO`** yang mengubah `/iot/t2-chv/kontrol/buka`.
+6. *(Opsional — Build produksi)* Untuk menghasilkan berkas web statis di folder `build/web`:
+   ```bash
+   flutter build web
+   ```
+   *(Catatan Windows: jika muncul error gagal menghapus `build\flutter_assets`, hapus folder `build` terlebih dahulu lalu jalankan ulang `flutter pub get` dan `flutter run -d chrome`.)*
 
-- API key proyek secara terikat ke perangkat produksi
-- Service account atau private key
-- Email dan password akun Firebase
-- Password atau SSID Wi-Fi
-- Database URL beserta kredensial rahasia
+---
 
-Simpan konfigurasi lokal pada variabel firmware dan berkas konfigurasi Flutter, lalu gunakan `.gitignore` agar berkas sensitif tidak masuk ke Git.
+## Catatan Keamanan
 
-Aktifkan Firebase Authentication Email/Password untuk dashboard dan konfigurasikan Realtime Database Rules agar:
-
-- pengguna harus login (`auth != null`);
-- ESP32 dan dashboard menggunakan akun yang telah disetujui;
-- tipe serta nilai setiap field divalidasi;
-- field asing ditolak;
-- path yang tidak diperlukan tidak dapat dibaca atau ditulis.
-
-Contoh kerangka Rules:
-
-```json
-{
-  "rules": {
-    "iot": {
-      "t2-chv": {
-        ".read": "auth != null",
-        ".write": "auth != null",
-        "$field": {
-          ".validate": "newData.exists()"
-        }
-      }
-    },
-    "$other": {
-      ".read": false,
-      ".write": false
-    }
-  }
-}
-```
-
-Kerangka di atas adalah contoh, bukan aturan akhir. Sesuaikan Rules dengan UID tim dan validasi field yang benar sebelum menerapkan ke proyek Firebase.
-
-## 8. Cara Menjalankan
-
-### A. Konfigurasi Firebase
-
-1. Buat proyek Firebase.
-2. Aktifkan **Authentication → Email/Password**.
-3. Buat satu akun tim dan catat UID-nya.
-4. Aktifkan **Realtime Database**.
-5. Terapkan Database Rules yang membatasi akses pada `auth.uid` pengguna tim.
-6. Catat API key, project ID, dan database URL tanpa menuliskannya ke README atau source code publik.
-
-### B. Firmware ESP32
-
-1. Buka `main.py` menggunakan Thonny untuk MicroPython atau kode Arduino yang setara dengan Arduino IDE.
-2. Isi konfigurasi lokal pada perangkat:
-
-```text
-WIFI_SSID=ISI_SSID_WIFI_2_4GHZ
-WIFI_PASSWORD=ISI_PASSWORD_WIFI
-API_KEY=ISI_WEB_API_KEY_ANDA
-DATABASE_URL=ISI_DATABASE_URL_ANDA
-EMAIL=ISI_EMAIL_AKUN_TIM
-PASSWORD_AUTH=ISI_PASSWORD_AKUN_TIM
-```
-
-3. Pilih board ESP32 yang sesuai dan unggah firmware.
-4. Pantau Serial Monitor pada `115200` bps.
-5. Pastikan Wi-Fi dan autentikasi Firebase berhasil.
-
-### C. Dashboard Flutter
-
-```bash
-cd smartbin
-flutter pub get
-flutter run -d chrome
-```
-
-Konfigurasikan Firebase pada `lib/firebase_options.dart` menggunakan nilai proyek tim. Jangan commit credential atau password.
-
-## 9. Pengujian
-
-### Dashboard
-
-- [ ] Login Email/Password berhasil.
-- [ ] Dashboard menerima pembaruan data secara real-time.
-- [ ] Nilai keterisian dan status tampil dengan benar.
-- [ ] Peringatan PENUH/SENSOR ERROR tampil saat kondisi berubah.
-- [ ] Kontrol buka mengubah nilai Firebase.
-
-### Firmware
-
-- [ ] ESP32 berhasil terhubung ke Wi-Fi.
-- [ ] Autentikasi Firebase berhasil.
-- [ ] Sensor dapat dibaca tanpa timeout.
-- [ ] Data diperbarui pada interval yang ditentukan.
-- [ ] LED, buzzer, servo, LCD, dan push button berfungsi.
-- [ ] Koneksi terputus dapat dipulihkan.
-
-### Cek Sebelum Commit
-
-- [ ] Tidak ada email, password, SSID, password Wi-Fi, API key produksi, atau private key.
-- [ ] Nama field Firebase cocok dengan firmware dan dashboard.
-- [ ] Database Rules sudah dipublikasikan.
-- [ ] Nomor GPIO, sudut servo, dan jenis komponen sesuai rakitan final.
-- [ ] Buka repositori di Incognito dan pastikan README serta berkas publik tidak memuat kredensial.
-
-## 10. Lisensi
-
-Proyek ini dibuat untuk Tugas-2 mata kuliah Internet of Things oleh tim Chaviten (`T2-CHV`).
+- **Jangan pernah mengunggah** `API_KEY`, *email/password* akun Firebase, maupun *password* Wi-Fi asli ke repositori publik.
+- Gunakan *placeholder* di kode yang di-*commit* dan simpan kredensial asli hanya di lingkungan lokal.
+- Aktifkan autentikasi **Email/Password** (nonaktifkan *Anonymous auth*) serta batasi akses baca/tulis pada **Security Rules** Realtime Database sesuai UID akun tim.
