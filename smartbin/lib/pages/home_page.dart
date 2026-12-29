@@ -42,7 +42,9 @@ class _HomePageState extends State<HomePage> {
         child: StreamBuilder<DatabaseEvent>(
           stream: _dataService.iotStream,
           builder: (context, snapshot) {
-            final data = _mapToBinData(snapshot.data?.snapshot.value);
+            final rawValue = snapshot.data?.snapshot.value;
+            final hasData = rawValue is Map && rawValue.isNotEmpty;
+            final data = _mapToBinData(rawValue);
             final isLoading =
                 snapshot.connectionState == ConnectionState.waiting;
 
@@ -65,6 +67,7 @@ class _HomePageState extends State<HomePage> {
             final bool isError =
                 data.keterisian == -1 || data.status == 'SENSOR ERROR';
             final bool isFull = data.status == 'PENUH';
+            final bool isOnline = hasData && data.isFresh;
 
             return CustomScrollView(
               slivers: [
@@ -73,7 +76,7 @@ class _HomePageState extends State<HomePage> {
                     padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
                     child: _Header(
                       kodeTim: data.kodeTim,
-                      isOnline: snapshot.hasData,
+                      isOnline: isOnline,
                     ),
                   ),
                 ),
@@ -82,15 +85,23 @@ class _HomePageState extends State<HomePage> {
                   sliver: SliverToBoxAdapter(
                     child: Column(
                       children: [
-                        if (isFull) ...[
-                          _AlertBanner(
+                        if (!isLoading && !hasData) ...[
+                          const _AlertBanner(
+                            title: 'Menunggu Data dari Perangkat',
+                            subtitle:
+                                'Node /iot/t2-chv masih kosong. Pastikan ESP32 sudah aktif dan terhubung ke Firebase.',
+                            isError: true,
+                          ),
+                          const SizedBox(height: 16),
+                        ] else if (isFull) ...[
+                          const _AlertBanner(
                             title: 'PERINGATAN: Tempat Sampah PENUH!',
                             subtitle:
                                 'Keterisian sudah mencapai ≥ 80%. Segera kosongkan bak sampah.',
                           ),
                           const SizedBox(height: 16),
                         ] else if (isError) ...[
-                          _AlertBanner(
+                          const _AlertBanner(
                             title: 'SENSOR ERROR',
                             subtitle:
                                 'Sensor ultrasonik tidak terbaca. Periksa kabel atau posisi sensor.',
@@ -151,7 +162,8 @@ class _HomePageState extends State<HomePage> {
                         _SensorCard(
                           label: 'Status Bak',
                           value: data.status,
-                          unit: 'Mode saat ini: ${data.mode} • Update: ${data.formattedTime}',
+                          unit:
+                              'Mode saat ini: ${data.mode} • Update: ${data.formattedTime}',
                           icon: Icons.info_outline,
                           gradient: const LinearGradient(
                             colors: [Color(0xFFB91C1C), Color(0xFF1D4ED8)],
@@ -234,15 +246,14 @@ class _HomePageState extends State<HomePage> {
   SmartBinData _mapToBinData(dynamic value) {
     if (value is Map) {
       final kontrol = value['kontrol'];
-      final bool buka =
-          (kontrol is Map && kontrol['buka'] == true);
+      final bool buka = (kontrol is Map && kontrol['buka'] == true);
       return SmartBinData(
         kodeTim: value['kode_tim']?.toString() ?? 'T2-CHV',
         keterisian: _asInt(value['keterisian']),
         status: value['status']?.toString().toUpperCase() ?? '—',
         jumlahBuka: _asInt(value['jumlah_buka']),
         mode: value['mode']?.toString().toUpperCase() ?? 'AUTO',
-        timestampMs: _asInt(value['timestamp']),
+        timestampRaw: _asInt(value['timestamp']),
         kontrolBuka: buka,
       );
     }
@@ -265,7 +276,7 @@ class SmartBinData {
     this.status = '—',
     this.jumlahBuka,
     this.mode = 'AUTO',
-    this.timestampMs,
+    this.timestampRaw,
     this.kontrolBuka = false,
   });
 
@@ -274,12 +285,27 @@ class SmartBinData {
   final String status;
   final int? jumlahBuka;
   final String mode;
-  final int? timestampMs;
+  final int? timestampRaw;
   final bool kontrolBuka;
 
+  /// Normalisasi timestamp ke milidetik (mendukung detik 10 digit & ms 13 digit)
+  int? get timestampMs {
+    if (timestampRaw == null || timestampRaw! <= 0) return null;
+    return timestampRaw! < 1000000000000 ? timestampRaw! * 1000 : timestampRaw!;
+  }
+
+  /// Dianggap Online bila timestamp terakhir ≤ 30 detik yang lalu
+  bool get isFresh {
+    final ms = timestampMs;
+    if (ms == null) return false;
+    final diffMs = DateTime.now().millisecondsSinceEpoch - ms;
+    return diffMs.abs() <= 30000;
+  }
+
   String get formattedTime {
-    if (timestampMs == null || timestampMs! <= 0) return '—';
-    final dt = DateTime.fromMillisecondsSinceEpoch(timestampMs!);
+    final ms = timestampMs;
+    if (ms == null) return '—';
+    final dt = DateTime.fromMillisecondsSinceEpoch(ms);
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
     final ss = dt.second.toString().padLeft(2, '0');
@@ -298,28 +324,32 @@ class _Header extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '$kodeTim Smartbin',
-              style: GoogleFonts.outfit(
-                fontSize: 32,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF0F172A),
-                letterSpacing: -0.5,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$kodeTim Smartbin',
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.outfit(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF0F172A),
+                  letterSpacing: -0.5,
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Monitoring tempat sampah otomatis',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Colors.grey[600],
-                fontWeight: FontWeight.w400,
+              const SizedBox(height: 4),
+              Text(
+                'Monitoring tempat sampah otomatis',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Colors.grey[600],
+                  fontWeight: FontWeight.w400,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
+        const SizedBox(width: 12),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
@@ -436,8 +466,9 @@ class _StatusCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isError = keterisian == -1 || status == 'SENSOR ERROR';
-    final double progress =
-        (!isError && keterisian != null) ? (keterisian!.clamp(0, 100) / 100) : 0;
+    final double progress = (!isError && keterisian != null)
+        ? (keterisian!.clamp(0, 100) / 100)
+        : 0;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -652,7 +683,7 @@ class _SensorCard extends StatelessWidget {
                 displayValue,
                 key: ValueKey(displayValue),
                 style: GoogleFonts.outfit(
-                  fontSize: wide ? 26 : 26,
+                  fontSize: 26,
                   fontWeight: FontWeight.w700,
                   color: const Color(0xFF0F172A),
                 ),
