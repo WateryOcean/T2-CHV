@@ -340,7 +340,7 @@ class _Header extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Monitoring tempat sampah otomatis',
+                'Monitoring Tempat Sampah Otomatis',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Colors.grey[600],
                   fontWeight: FontWeight.w400,
