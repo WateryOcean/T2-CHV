@@ -321,7 +321,7 @@ def hitung_keterisian(jarak):
     return int(persen)
 
 
-# Konfig Fungsi Tampilan LCD
+# Konfig Fungsi Tampilan LCD (dengan cache anti-kedip)
 lcd_baris1_lama = ""
 lcd_baris2_lama = ""
 
@@ -376,6 +376,11 @@ waktu_cek_perintah_terakhir = 0
 waktu_reconnect_terakhir = 0
 jarak_isi = None
 persen = None
+
+# Variabel Kedip LED Error Non-Blocking
+waktu_kedip_terakhir = 0
+interval_kedip_error_ms = 500
+status_kedip_error = False
 
 # Konfig Kondisi Awal & Koneksi
 atur_led(0, 0, 0)
@@ -467,13 +472,16 @@ while True:
 
     # Konfig Indikator LED RGB
     if persen is None:
-        atur_led(0, 0, 1)
+        if ticks_diff(sekarang, waktu_kedip_terakhir) >= interval_kedip_error_ms:
+            waktu_kedip_terakhir = sekarang
+            status_kedip_error = not status_kedip_error
+        atur_led(1 if status_kedip_error else 0, 0, 0)  # Merah berkedip: Sensor Error
     elif persen >= BATAS_PENUH:
-        atur_led(1, 0, 0)
+        atur_led(1, 0, 0)  # Merah solid: Penuh
     elif persen >= BATAS_HAMPIR_PENUH:
-        atur_led(1, 1, 0)
+        atur_led(1, 1, 0)  # Kuning: Hampir Penuh
     else:
-        atur_led(0, 1, 0)
+        atur_led(0, 1, 0)  # Hijau: Kosong
 
     # Konfig Alarm Buzzer Penuh (non-blocking)
     if persen is not None and not hold_open:

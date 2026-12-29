@@ -35,7 +35,7 @@ smartbin/                      # Root repositori Git
   - `< 50%` → `KOSONG` (LED Hijau)
   - `50–79%` → `HAMPIR PENUH` (LED Kuning)
   - `>= 80%` → `PENUH` (LED Merah + Buzzer 3× *non-blocking*)
-  - Gagal baca / *timeout* → `SENSOR ERROR` (`keterisian: -1`, LED Biru)
+  - Gagal baca / *timeout* → `SENSOR ERROR` (`keterisian: -1`, LED Merah berkedip)
 - **Servo SG90:** `0°` = tertutup, `100°` = terbuka.
 - **Kontrol manual:** Push button lokal (mode `HOLD-OPEN`) dan tombol/switch jarak jauh via Firebase (`kontrol/buka`).
 - **Tampilan lokal:** LCD 16×2 I2C (menampilkan kode tim `T2-CHV`).
