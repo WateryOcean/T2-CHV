@@ -1,34 +1,40 @@
-import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart';
+import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 
-/// P12: konfigurasi Firebase untuk menjalankan aplikasi di browser (Flutter Web)
-/// dari VS Code. Isi nilai `web` dari Firebase Console:
-/// Project settings > General > Your apps > Web app (</>) > SDK setup and configuration.
-/// (Alternatif otomatis: jalankan `flutterfire configure` di folder proyek.)
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
-    if (kIsWeb) return web;
-    if (defaultTargetPlatform == TargetPlatform.android) return android;
-    return web;
+    if (kIsWeb) {
+      return web;
+    }
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        return android;
+      default:
+        throw UnsupportedError(
+          'DefaultFirebaseOptions belum dikonfigurasi untuk platform ini.',
+        );
+    }
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'API_KEY_WEB',
-    appId: '1:000000000000:web:0000000000000000000000',
-    messagingSenderId: '000000000000',
-    projectId: 'nama-proyek',
-    authDomain: 'nama-proyek.firebaseapp.com',
-    databaseURL: 'https://nama-proyek-default-rtdb.asia-southeast1.firebasedatabase.app',
-    storageBucket: 'nama-proyek.firebasestorage.app',
+    apiKey: 'AIzaSyBl-E6ztFuQRBm3ePGbwFC_hkOKU2XU2Fs',
+    appId: '1:867423620741:web:2267cdf4698da119c7a3ec',
+    messagingSenderId: '867423620741',
+    projectId: 't2-chv-iot-uas-7588f',
+    authDomain: 't2-chv-iot-uas-7588f.firebaseapp.com',
+    databaseURL:
+        'https://t2-chv-iot-uas-7588f-default-rtdb.asia-southeast1.firebasedatabase.app/',
+    storageBucket: 't2-chv-iot-uas-7588f.firebasestorage.app',
   );
 
-  // Opsional: hanya bila aplikasi juga di-build ke Android.
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'API_KEY_ANDROID',
-    appId: '1:000000000000:android:0000000000000000000000',
-    messagingSenderId: '000000000000',
-    projectId: 'nama-proyek',
-    databaseURL: 'https://nama-proyek-default-rtdb.asia-southeast1.firebasedatabase.app',
-    storageBucket: 'nama-proyek.firebasestorage.app',
+    apiKey: 'AIzaSyBl-E6ztFuQRBm3ePGbwFC_hkOKU2XU2Fs',
+    appId: '',
+    messagingSenderId: '867423620741',
+    projectId: 't2-chv-iot-uas-7588f',
+    databaseURL:
+        'https://t2-chv-iot-uas-7588f-default-rtdb.asia-southeast1.firebasedatabase.app/',
+    storageBucket: 't2-chv-iot-uas-7588f.firebasestorage.app',
   );
 }

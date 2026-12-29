@@ -59,27 +59,6 @@ class _LoginPageState extends State<LoginPage>
     }
   }
 
-  Future<void> _signInAnonymous() async {
-    setState(() => _loading = true);
-    try {
-      await FirebaseAuth.instance.signInAnonymously();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Anonymous login failed: $e'),
-          backgroundColor: const Color(0xFFEF4444),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
   @override
   void dispose() {
     _emailController.dispose();
@@ -96,8 +75,10 @@ class _LoginPageState extends State<LoginPage>
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFFB91C1C),
-              Color(0xFF1D4ED8)],
+            colors: [
+              Color(0xFFB91C1C),
+              Color(0xFF1D4ED8),
+            ],
           ),
         ),
         child: SafeArea(
@@ -187,7 +168,7 @@ class _LoginPageState extends State<LoginPage>
                                 ),
                                 prefixIcon: const Icon(
                                   Icons.email_outlined,
-                                  color: Color(0xFF667EEA),
+                                  color: Color(0xFF1D4ED8),
                                   size: 22,
                                 ),
                                 filled: true,
@@ -206,7 +187,7 @@ class _LoginPageState extends State<LoginPage>
                                 focusedBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
                                   borderSide: const BorderSide(
-                                    color: Color(0xFF667EEA),
+                                    color: Color(0xFF1D4ED8),
                                     width: 2,
                                   ),
                                 ),
@@ -250,7 +231,7 @@ class _LoginPageState extends State<LoginPage>
                                 ),
                                 prefixIcon: const Icon(
                                   Icons.lock_outline,
-                                  color: Color(0xFF667EEA),
+                                  color: Color(0xFF1D4ED8),
                                   size: 22,
                                 ),
                                 suffixIcon: IconButton(
@@ -283,7 +264,7 @@ class _LoginPageState extends State<LoginPage>
                                 focusedBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
                                   borderSide: const BorderSide(
-                                    color: Color(0xFF667EEA),
+                                    color: Color(0xFF1D4ED8),
                                     width: 2,
                                   ),
                                 ),
@@ -318,14 +299,14 @@ class _LoginPageState extends State<LoginPage>
                               child: ElevatedButton(
                                 onPressed: _loading ? null : _signIn,
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF667EEA),
+                                  backgroundColor: const Color(0xFF1D4ED8),
                                   foregroundColor: Colors.white,
                                   elevation: 0,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   disabledBackgroundColor: const Color(
-                                    0xFF667EEA,
+                                    0xFF1D4ED8,
                                   ).withValues(alpha: 0.6),
                                 ),
                                 child: _loading
@@ -348,66 +329,6 @@ class _LoginPageState extends State<LoginPage>
                                           letterSpacing: 0.5,
                                         ),
                                       ),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Divider
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Divider(color: Colors.grey.shade300),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                  ),
-                                  child: Text(
-                                    'or',
-                                    style: GoogleFonts.inter(
-                                      color: const Color(0xFF6B7280),
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Divider(color: Colors.grey.shade300),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Guest Button
-                            SizedBox(
-                              width: double.infinity,
-                              height: 54,
-                              child: OutlinedButton(
-                                onPressed: _loading ? null : _signInAnonymous,
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: const Color(0xFF667EEA),
-                                  side: const BorderSide(
-                                    color: Color(0xFF667EEA),
-                                    width: 1.5,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Icon(Icons.person_outline, size: 20),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      'Continue as Guest',
-                                      style: GoogleFonts.inter(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
-                                  ],
-                                ),
                               ),
                             ),
                           ],

@@ -3,7 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 // Firebase RTDB is used in pages/services; keep main focused on auth + routing.
 import 'package:material_ui/material_ui.dart';
 
-import 'firebase_options.dart';
+import 'services/firebase_options.dart';
 import 'pages/login_page.dart';
 import 'pages/home_page.dart';
 
